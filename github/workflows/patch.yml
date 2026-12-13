@@ -1,0 +1,38 @@
+name: Check Wild Rift patch
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # every day, 09:17 Bahrain time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the latest patch from the official page
+        run: |
+          python3 - <<'PY'
+          import json, re, urllib.request
+          url = "https://wildrift.leagueoflegends.com/en-us/news/tags/patch-notes/"
+          req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+          html = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
+          found = re.findall(r"wild-rift-patch-notes-(\d+)-(\d+)([a-z]?)(?![a-z0-9])", html)
+          if not found:
+              raise SystemExit("No patch number found, the page may have changed")
+          a, b, c = max(found, key=lambda v: (int(v[0]), int(v[1]), v[2]))
+          with open("patch.json", "w") as f:
+              json.dump({"patch": f"{a}.{b}{c}"}, f)
+          print(f"Latest patch: {a}.{b}{c}")
+          PY
+      - name: Save if changed
+        run: |
+          git add patch.json
+          git diff --cached --quiet && exit 0
+          git config user.name "patch-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git commit -m "New patch"
+          git push
